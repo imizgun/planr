@@ -52,12 +52,35 @@ services:
         "*",
       ]
     restart: unless-stopped
+    environment:
+      PLANR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-planr}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-planr}
+      # No direct internet access: Entra ID (OIDC) traffic goes through the allow-listing egress proxy.
+      HTTPS_PROXY: http://idp-proxy:3128
+      NO_PROXY: db,localhost,127.0.0.1
     depends_on:
       migrate:
         condition: service_completed_successfully
+      idp-proxy:
+        condition: service_healthy
     networks:
       - database
       - frontend
+      - idp
+
+  # Forward proxy that only tunnels HTTPS to login.microsoftonline.com (see proxy/squid.conf).
+  idp-proxy:
+    image: ubuntu/squid:6.6-24.04_beta
+    restart: unless-stopped
+    volumes:
+      - ./proxy/squid.conf:/etc/squid/squid.conf:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/3128"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - idp
+      - egress
 
   nginx:
     build: ./frontend
@@ -91,6 +114,10 @@ networks:
     internal: true
 
   database:
+    driver: bridge
+    internal: true
+
+  idp:
     driver: bridge
     internal: true
 

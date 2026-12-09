@@ -104,3 +104,16 @@ class ScheduleResponse(BaseModel):
     program: ProgramRef
     source: ScheduleSource
     items: list[ScheduleItem]
+
+
+# --- GET /api/v1/me (P1) ---------------------------------------------------------------------
+
+
+class MeResponse(BaseModel):
+    schema_version: int
+    id: int
+    email: str
+    name: str
+    role: str
+    reputation: int
+    created_at: str  # ISO 8601, UTC

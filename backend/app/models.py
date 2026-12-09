@@ -175,3 +175,51 @@ class SourceStamp(Base):
     key: Mapped[str] = mapped_column(String(512), primary_key=True)  # page URL
     source_updated_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     checked_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+
+
+# --- Accounts (P1) ---------------------------------------------------------------------------
+
+ROLES = ("student", "starosta", "pracownik", "moderator", "admin")
+
+
+class User(Base):
+    """Account of a person authenticated by the identity provider (no passwords are stored).
+
+    The identity is the (tenant id, object id) pair from the ID token; the e-mail address and name are
+    informational and refreshed on every login.
+    """
+
+    __tablename__ = "users"
+    __table_args__ = (
+        UniqueConstraint("idp_tenant_id", "idp_subject"),
+        CheckConstraint(
+            "role IN (" + ", ".join(f"'{role}'" for role in ROLES) + ")", name="valid_role"
+        ),
+        CheckConstraint("reputation >= 0", name="reputation_non_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    idp_tenant_id: Mapped[str] = mapped_column(String(64))
+    idp_subject: Mapped[str] = mapped_column(String(64))  # Entra 'oid' claim
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    name: Mapped[str] = mapped_column(String(256), default="")
+    role: Mapped[str] = mapped_column(String(16), default="student")
+    reputation: Mapped[int] = mapped_column(Integer)
+    is_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    blocked_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    last_login_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+
+
+class UserSession(Base):
+    """Server-side login session. Only a SHA-256 hash of the cookie token is stored."""
+
+    __tablename__ = "user_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+    user: Mapped[User] = relationship()
